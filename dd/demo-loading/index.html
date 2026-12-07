@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Учебная страница — демо загрузки</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f2f2f2;
+    color: #222;
+  }
+
+  /* ---------- 1. Полоска прогресса сверху ---------- */
+  #progress {
+    position: fixed; top: 0; left: 0;
+    height: 3px; width: 0;
+    background: #2a7de1;
+    transition: width .3s ease, opacity .4s ease;
+    z-index: 10;
+  }
+
+  header {
+    background: #fff;
+    border-bottom: 1px solid #ddd;
+    padding: 12px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  header b { font-size: 18px; }
+  main { max-width: 800px; margin: 20px auto; padding: 0 16px; }
+
+  .card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 16px; }
+
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 8px 4px; border-bottom: 1px solid #eee; font-size: 14px; }
+
+  /* ---------- 2. Скелетон: серый блок с бегущим бликом ---------- */
+  .sk {
+    display: block;
+    background: #e3e3e3;
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+  .sk::after {
+    content: "";
+    position: absolute; inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+    animation: shimmer 1.2s infinite;
+  }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+
+  /* ---------- 3. Плавное появление настоящего контента ---------- */
+  .appear { animation: fadeIn .35s ease both; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid #ccc; border-top-color: #2a7de1;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    display: inline-block; vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .muted { color: #888; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div id="progress"></div>
+
+<header>
+  <b>Учебная страница</b>
+  <span id="user"><span class="sk" style="width:110px;height:18px"></span></span>
+</header>
+
+<main>
+  <!-- Каждая секция сначала содержит скелетоны, потом JS заменяет их данными -->
+  <div class="card">
+    <h2>Профиль</h2>
+    <div id="profile">
+      <span class="sk" style="width:60%;height:18px;margin-bottom:8px"></span>
+      <span class="sk" style="width:40%;height:14px"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Показатели</h2>
+    <div class="row" id="stats">
+      <div><span class="sk" style="height:50px"></span></div>
+      <div><span class="sk" style="height:50px"></span></div>
+      <div><span class="sk" style="height:50px"></span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Последние записи <span id="list-spinner" class="spinner"></span></h2>
+    <div id="list">
+      <span class="sk" style="height:16px;margin-bottom:10px"></span>
+      <span class="sk" style="height:16px;margin-bottom:10px;width:85%"></span>
+      <span class="sk" style="height:16px;margin-bottom:10px;width:92%"></span>
+      <span class="sk" style="height:16px;width:70%"></span>
+    </div>
+  </div>
+
+  <p class="muted" id="timing"></p>
+</main>
+
+<script>
+/* ======================================================================
+   Имитация сервера.
+   fakeApi(данные, min, max) возвращает Promise, который выполняется
+   через случайное время от min до max мс — как настоящий сетевой запрос.
+   В реальном проекте здесь был бы fetch('/api/...').
+   ====================================================================== */
+function fakeApi(data, min, max) {
+  const delay = min + Math.random() * (max - min);
+  return new Promise(resolve => setTimeout(() => resolve(data), delay));
+}
+
+/* Вымышленные данные */
+const api = {
+  user:    () => fakeApi({ name: 'Иван Тестов' }, 300, 700),
+  profile: () => fakeApi({ name: 'Иван Тестов', city: 'Город N', since: '2024' }, 500, 1100),
+  stats:   () => fakeApi([
+                 { label: 'Заметок', value: 42 },
+                 { label: 'Подписчиков', value: 17 },
+                 { label: 'Лайков', value: 128 },
+               ], 900, 1800),
+  list:    () => fakeApi([
+                 { title: 'Как я учил CSS', date: '01.12' },
+                 { title: 'Заметка про JavaScript', date: '28.11' },
+                 { title: 'Список книг на зиму', date: '20.11' },
+                 { title: 'Первый пост', date: '15.11' },
+               ], 1400, 2600),
+};
+
+/* ---------- Полоска прогресса ---------- */
+const bar = document.getElementById('progress');
+let total = 4, done = 0;
+bar.style.width = '15%';                       // сразу показываем, что загрузка началась
+function step() {
+  done++;
+  bar.style.width = (15 + 85 * done / total) + '%';
+  if (done === total) setTimeout(() => bar.style.opacity = 0, 300);
+}
+
+/* Вставка готового HTML вместо скелетона + анимация появления */
+function render(id, html) {
+  const el = document.getElementById(id);
+  el.innerHTML = html;
+  el.classList.add('appear');
+}
+
+const t0 = performance.now();
+
+/* Все запросы стартуют параллельно, а каждый блок
+   отрисовывается сам, как только пришли его данные */
+api.user().then(u => { render('user', u.name); step(); });
+
+api.profile().then(p => {
+  render('profile', `<div><b>${p.name}</b></div>
+                     <div class="muted">${p.city} · с ${p.since} года</div>`);
+  step();
+});
+
+api.stats().then(items => {
+  render('stats', items.map(s =>
+    `<div class="card" style="margin:0;text-align:center">
+       <div style="font-size:22px;font-weight:bold">${s.value}</div>
+       <div class="muted">${s.label}</div>
+     </div>`).join(''));
+  step();
+});
+
+api.list().then(rows => {
+  document.getElementById('list-spinner').remove();
+  render('list', `<table>
+    <tr><th>Заголовок</th><th>Дата</th></tr>
+    ${rows.map(r => `<tr><td>${r.title}</td><td>${r.date}</td></tr>`).join('')}
+  </table>`);
+  step();
+  document.getElementById('timing').textContent =
+    'Страница загрузилась за ' + Math.round(performance.now() - t0) + ' мс (задержки имитированы)';
+});
+</script>
+</body>
+</html>
